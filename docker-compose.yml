@@ -1,0 +1,57 @@
+# Define los servicios (contenedores) del entorno local MongoDB
+services:
+  # Servicio de base de datos MongoDB
+  myDB:
+    # Imagen oficial de MongoDB (version fija por variable)
+    image: mongo:${MONGO_VERSION:-7.0}
+    # Reinicio automatico ante caidas/reinicio de Docker
+    restart: always
+    # Mapea puerto host:contenedor -> 27017
+    ports:
+      - '${MONGO_PORT:-27017}:27017'
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_ROOT_USERNAME:-root}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD:-root}
+      - MONGO_INITDB_DATABASE=${MONGO_INITDB_DATABASE:-admin}
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+    volumes:
+      - mongo_data:/data/db
+      # La imagen oficial tambien declara VOLUME /data/configdb; si no se mapea, Docker crea un volumen anonimo
+      - mongo_config:/data/configdb
+    # mongo-express espera el host "mongo" en su docker-entrypoint.sh; sin esto falla DNS (/dev/tcp/mongo)
+    networks:
+      course_net:
+        aliases:
+          - mongo
+
+  # Interfaz web ligera para administrar MongoDB (mongo-express)
+  mongoExpress:
+    image: mongo-express:${MONGO_EXPRESS_VERSION:-latest}
+    restart: always
+    depends_on:
+      myDB:
+        condition: service_healthy
+    ports:
+      - '${MONGO_EXPRESS_PORT:-8082}:8081'
+    environment:
+      - ME_CONFIG_MONGODB_SERVER=mongo
+      - ME_CONFIG_MONGODB_PORT=27017
+      - ME_CONFIG_MONGODB_ADMINUSERNAME=${MONGO_ROOT_USERNAME:-root}
+      - ME_CONFIG_MONGODB_ADMINPASSWORD=${MONGO_ROOT_PASSWORD:-root}
+      - ME_CONFIG_BASICAUTH_USERNAME=${MONGO_EXPRESS_USER:-admin}
+      - ME_CONFIG_BASICAUTH_PASSWORD=${MONGO_EXPRESS_PASSWORD:-admin}
+    networks:
+      - course_net
+
+networks:
+  course_net:
+    driver: bridge
+
+volumes:
+  mongo_data:
+  mongo_config:
